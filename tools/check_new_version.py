@@ -4,17 +4,19 @@
 Exit codes:
     0   up to date
     10  a newer version exists (last stdout line: NEW_VERSION=<x.y.z>)
-    3   could not fetch the release index (network / anti-bot); treat as
-        "unknown" — do not open an issue
+    3   could not fetch/parse the release index or version inventory;
+        state is unknown — fail the workflow, but do not open a release issue
 
 Used by .github/workflows/version-watch.yml (daily cron).
 """
+import json
+from pathlib import Path
 import re
 import sys
 import urllib.request
 
 INDEX = "https://www.apkmirror.com/apk/apple/apple-music/"
-README = "README.md"
+VERSIONS = Path(__file__).with_name("known_versions.json")
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
 
@@ -28,21 +30,28 @@ def fetch(url):
 def latest_release(html):
     """Highest non-beta x.y.z from release hrefs."""
     found = []
-    for m in re.finditer(r'apple-music-(\d+)-(\d+)-(\d+)(?:-\d+)?-release/', html):
-        m2 = re.search(r'apple-music-\d+-\d+-\d+(?:-\d+)?-release', m.group(0))
-        if "beta" in m.group(0) or "-beta" in m.group(0):
-            continue
-        found.append(tuple(int(g) for g in m.groups()))
+    # Match the whole release slug so beta/RC suffixes cannot pass as stable.
+    for slug in re.findall(r'apple-music-([^/"\s<>]+)-release/', html):
+        match = re.fullmatch(r'(\d+)-(\d+)-(\d+)(?:-\d+)?', slug)
+        if match:
+            found.append(tuple(int(g) for g in match.groups()))
     return max(found) if found else None
 
 
-def known_versions(readme_text):
-    vers = set()
-    for line in readme_text.splitlines():
-        m = re.match(r'\|\s*(\d+)\.(\d+)\.(\d+)\s*\|', line)
-        if m:
-            vers.add(tuple(int(g) for g in m.groups()))
-    return vers
+def known_versions(inventory_text):
+    """Load the explicit inventory, including documented non-universal builds.
+
+    This is a detection baseline, not a claim of device-tested compatibility.
+    """
+    versions = json.loads(inventory_text)["versions"]
+    if not isinstance(versions, list) or not versions:
+        raise ValueError("versions must be a non-empty list")
+    result = set()
+    for version in versions:
+        if not isinstance(version, str) or not re.fullmatch(r'\d+\.\d+\.\d+', version):
+            raise ValueError(f"invalid version: {version!r}")
+        result.add(tuple(map(int, version.split('.'))))
+    return result
 
 
 def main():
@@ -58,14 +67,14 @@ def main():
         print("WARN could not parse any release from the index (layout changed?)")
         return 3
 
-    known = known_versions(open(README, encoding="utf-8").read())
+    try:
+        known = known_versions(VERSIONS.read_text(encoding="utf-8"))
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f"WARN could not load version inventory: {e}", file=sys.stderr)
+        return 3
     latest_s = ".".join(map(str, latest))
     print(f"latest on APKMirror : {latest_s}")
-    print(f"known in README     : {', '.join('.'.join(map(str, k)) for k in sorted(known)) or '(none)'}")
-
-    if not known:
-        print("WARN no versions parsed from README — table format changed?")
-        return 3
+    print(f"known in inventory  : {', '.join('.'.join(map(str, k)) for k in sorted(known))}")
     if latest > max(known):
         print(f"NEW_VERSION={latest_s}")
         return 10

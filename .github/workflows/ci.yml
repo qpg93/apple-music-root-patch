@@ -15,6 +15,9 @@ jobs:
       - name: Self-tests for tools/patch_dex.py (synthetic fixtures)
         run: python3 tools/test_patch_dex.py
 
+      - name: Version watcher regression tests (offline)
+        run: python3 tools/test_check_new_version.py
+
       - name: Shell syntax checks
         run: |
           bash -n tools/build_patched_apk.sh

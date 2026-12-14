@@ -94,9 +94,13 @@ before saving. Full chain description and a manual fallback:
 *(On the download page pick the **universal / BUNDLE** variant. Verify the
 SHA-256 after downloading.)*
 
-**7.0.3 arm64 preview:** A signed APKPure XAPK (build 1626, Android 11+)
-passes static checks after patching, but has not been tested on a device.
-See the [source, checksum, and build steps](docs/apple-music-7.0.3.md).
+**Latest documented build: 7.0.3 arm64 preview.** A signed APKPure XAPK
+(build 1626, Android 11+) passes static checks after patching, but has not
+been tested on a device. See the [source, checksum, and build steps](docs/apple-music-7.0.3.md).
+
+This arm64-only build does not fully replace the 7.0.0 universal bundle.
+Keep 7.0.0 as a fallback until launch, sign-in, and playback have been tested
+on the target device; other architectures still need a compatible universal build.
 
 ### 2. Run the build
 
@@ -141,17 +145,27 @@ tools/patch_dex.py               the string patch itself (used by the script abo
 tools/test_patch_dex.py          self-tests for the patch logic (no Apple code needed)
 tools/verify_patched_apk.py      post-build verification (androguard)
 tools/locate_root_check.py       dex scanner that finds the su-path checks
-tools/check_new_version.py       compares APKMirror's latest release with the table above
+tools/check_new_version.py       compares APKMirror's latest stable release with the inventory
+tools/known_versions.json        documented versions, including the 7.0.3 arm64 preview
+tools/test_check_new_version.py  offline version-watcher regression tests
 docs/root-detection-analysis.md  full RE findings, per-version class/method map
 docs/building-android-tv.md      TV sideload guide + troubleshooting (Xiaomi example)
 docs/downloading-official.md     APKMirror download chain, anti-bot quirks
 DISCLAIMER.md                    the long-form legal/disclaimer text
 ```
 
-Continuous integration runs the patch-logic self-tests on every push — see
-`.github/workflows/ci.yml`. A daily scheduled workflow
-(`.github/workflows/version-watch.yml`) checks APKMirror for a newer Apple Music
-release and opens an issue with the follow-up checklist when one appears.
+Continuous integration runs the patch-logic and offline version-watcher tests
+on every push — see `.github/workflows/ci.yml`. A daily scheduled workflow
+(`.github/workflows/version-watch.yml`) compares APKMirror's latest stable
+release with the highest version in `tools/known_versions.json` and opens an
+issue with the follow-up checklist when a newer version appears.
+
+HTTP 403, parsing failures, or an invalid inventory fail the workflow and show
+diagnostics in its run summary; they never count as "up to date" or open a
+release issue. Add a version to the inventory only after verifying its source,
+signatures, and patch, and document architecture and device-testing limitations.
+The inventory is a detection baseline, not a list of device-tested builds or
+versions supported by the downloader.
 
 Scripts and documentation are MIT-licensed (`LICENSE`); Apple Music's binaries
 are not included in, nor distributed by, this repository.

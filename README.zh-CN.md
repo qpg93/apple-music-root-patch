@@ -85,7 +85,9 @@ python3 tools/fetch_official.py --version 5.2.1
 
 *（在下载页请选择 **universal / BUNDLE** 变体。下载后请校验 SHA-256。）*
 
-**7.0.3 arm64 测试版：** APKPure 的 XAPK（构建号 1626，需要 Android 11 或更新版本）已完成签名校验和补丁构建，尚未实机测试。[下载来源、校验值和构建步骤](docs/apple-music-7.0.3.md)。
+**最新已记录版本：7.0.3 arm64 测试版。** APKPure 的 XAPK（构建号 1626，需要 Android 11 或更新版本）已完成签名校验和补丁构建，尚未实机测试。[下载来源、校验值和构建步骤](docs/apple-music-7.0.3.md)。
+
+该包仅支持 arm64，不能完全替代 7.0.0 的 universal 包。目标设备上的启动、登录和播放验证完成前，建议保留 7.0.0 作为回退；其他架构仍需使用兼容的 universal 包。
 
 ### 2. 执行构建
 
@@ -129,16 +131,21 @@ tools/patch_dex.py               字符串补丁本体（供上面的脚本调�
 tools/test_patch_dex.py          补丁逻辑自测（不需要任何 Apple 代码）
 tools/verify_patched_apk.py      构建后校验（androguard）
 tools/locate_root_check.py       dex 扫描器，定位 su 路径检查点
-tools/check_new_version.py       将 APKMirror 最新版本与上表比对
+tools/check_new_version.py       将 APKMirror 最新稳定版本与独立版本清单比对
+tools/known_versions.json        已记录版本（含 7.0.3 arm64），不代表均已实机验证
+tools/test_check_new_version.py  版本检测离线回归测试
 docs/root-detection-analysis.md  完整逆向结论、各版本类/方法对应表
 docs/building-android-tv.md      电视侧载指南与故障排查（小米示例）
 docs/downloading-official.md     APKMirror 下载链路与反爬说明
 DISCLAIMER.md                    完整免责声明
 ```
 
-CI 在每次 push 时运行补丁逻辑自测（`.github/workflows/ci.yml`）。
-每日定时工作流（`.github/workflows/version-watch.yml`）会检查 APKMirror 上的
-新版本，一旦出现就自动创建带后续检查清单的 issue。
+CI 在每次 push 时运行补丁逻辑自测和版本检测离线回归测试（`.github/workflows/ci.yml`）。
+每日定时工作流（`.github/workflows/version-watch.yml`）会将 APKMirror 的最新稳定版本
+与 `tools/known_versions.json` 中的最高版本比对，发现新版后创建带检查清单的 issue。
+HTTP 403、页面解析失败或版本清单损坏会使工作流失败，并在运行摘要中显示诊断信息，
+不会误报为“已是最新”，也不会创建新版 issue。新版本完成来源、签名和补丁校验后再加入
+清单，同时在文档中注明架构限制和实机测试状态；清单不等同于下载器支持列表。
 
 脚本与文档采用 MIT 许可（`LICENSE`）；Apple Music 的二进制文件既未包含、
 也不会由本仓库分发。
