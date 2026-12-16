@@ -139,7 +139,7 @@ tools/patch_dex.py               le patch de chaîne lui-même (utilisé par le 
 tools/test_patch_dex.py          auto-tests de la logique de patch (sans code Apple)
 tools/verify_patched_apk.py      vérification après compilation (androguard)
 tools/locate_root_check.py       scanner dex qui trouve les contrôles de chemin su
-tools/check_new_version.py       compare la dernière version APKMirror avec le tableau
+tools/check_new_version.py       compare la version affichée par une boutique Android à l'inventaire
 docs/root-detection-analysis.md  résultats RE complets, carte classes/méthodes par version
 docs/building-android-tv.md      guide de sideload TV + dépannage (exemple Xiaomi)
 docs/downloading-official.md     chaîne de téléchargement APKMirror, particularités anti-bot
@@ -148,8 +148,11 @@ DISCLAIMER.md                    texte légal / avertissement complet
 
 L'intégration continue exécute les auto-tests à chaque push — voir
 `.github/workflows/ci.yml`. Un workflow planifié quotidiennement
-(`.github/workflows/version-watch.yml`) vérifie les nouvelles versions sur
-APKMirror et ouvre une issue avec la checklist de suivi le cas échéant.
+(`.github/workflows/version-watch.yml`) consulte Xiaomi App Store, puis Tencent
+MyApp si la première fiche est inaccessible ou illisible. Il ouvre une issue
+avec la checklist de suivi si la version affichée dépasse celle de l'inventaire
+(`tools/known_versions.json`). Les boutiques peuvent être en retard sur d'autres
+régions ou canaux. La vérification ne télécharge aucun APK.
 
 Les scripts et la documentation sont sous licence MIT (`LICENSE`) ; les binaires
 d'Apple Music ne sont ni inclus ni distribués par ce dépôt.

@@ -131,7 +131,7 @@ tools/patch_dex.py               字符串补丁本体（供上面的脚本调�
 tools/test_patch_dex.py          补丁逻辑自测（不需要任何 Apple 代码）
 tools/verify_patched_apk.py      构建后校验（androguard）
 tools/locate_root_check.py       dex 扫描器，定位 su 路径检查点
-tools/check_new_version.py       将 APKMirror 最新稳定版本与独立版本清单比对
+tools/check_new_version.py       将安卓应用商店显示的版本与清单比对
 tools/known_versions.json        已记录版本（含 7.0.3 arm64），不代表均已实机验证
 tools/test_check_new_version.py  版本检测离线回归测试
 docs/root-detection-analysis.md  完整逆向结论、各版本类/方法对应表
@@ -141,9 +141,12 @@ DISCLAIMER.md                    完整免责声明
 ```
 
 CI 在每次 push 时运行补丁逻辑自测和版本检测离线回归测试（`.github/workflows/ci.yml`）。
-每日定时工作流（`.github/workflows/version-watch.yml`）会将 APKMirror 的最新稳定版本
-与 `tools/known_versions.json` 中的最高版本比对，发现新版后创建带检查清单的 issue。
-HTTP 403、页面解析失败或版本清单损坏会使工作流失败，并在运行摘要中显示诊断信息，
+每日定时工作流（`.github/workflows/version-watch.yml`）优先查询小米应用商店，页面无法访问
+或解析时改查腾讯应用宝。这两个渠道都列在 [Apple 中国的 Apple Music 页面](https://www.apple.com.cn/apple-music/)，
+上架时间可能晚于其他地区或渠道。查到的版本高于 `tools/known_versions.json` 中的最高版本时，
+工作流会创建带检查清单的 issue。监控只读取版本信息，不依赖 APKMirror，也不下载 APK。
+
+两个渠道都查不到版本，或本地版本清单无效时，工作流会失败并在运行摘要中显示原因，
 不会误报为“已是最新”，也不会创建新版 issue。新版本完成来源、签名和补丁校验后再加入
 清单，同时在文档中注明架构限制和实机测试状态；清单不等同于下载器支持列表。
 

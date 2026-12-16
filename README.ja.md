@@ -131,7 +131,7 @@ tools/patch_dex.py               文字列パッチ本体（上のスクリプ�
 tools/test_patch_dex.py          パッチロジックのセルフテスト（Apple のコード不要）
 tools/verify_patched_apk.py      ビルド後の検証（androguard）
 tools/locate_root_check.py       su パス検査を探す dex スキャナ
-tools/check_new_version.py       APKMirror の最新版と上の表を比較
+tools/check_new_version.py       Android ストアの掲載バージョンとバージョン一覧を比較
 docs/root-detection-analysis.md  リバースエンジニアリングの詳細、バージョン別対応表
 docs/building-android-tv.md      TV へのサイドロード手順とトラブルシューティング
 docs/downloading-official.md     APKMirror のダウンロードチェーンと対策
@@ -140,8 +140,11 @@ DISCLAIMER.md                    詳細な免責事項
 
 CI は push ごとにパッチロジックのセルフテストを実行します
 （`.github/workflows/ci.yml`）。毎日実行されるワークフロー
-（`.github/workflows/version-watch.yml`）が APKMirror の新バージョンを確認し、
-見つかった場合は対応チェックリスト付きの Issue を自動作成します。
+（`.github/workflows/version-watch.yml`）は Xiaomi App Store を確認し、掲載情報を
+取得・解析できない場合は Tencent MyApp を参照します。掲載バージョンが
+`tools/known_versions.json` の最大バージョンを上回る場合は、対応チェックリスト付きの
+Issue を自動作成します。ストアへの掲載は他の地域や配信元より遅れる場合があります。
+監視処理では APK をダウンロードしません。
 
 スクリプトとドキュメントは MIT ライセンス（`LICENSE`）です。Apple Music の
 バイナリは本リポジトリに含まれず、配布もされません。

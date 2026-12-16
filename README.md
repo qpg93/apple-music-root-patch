@@ -145,7 +145,7 @@ tools/patch_dex.py               the string patch itself (used by the script abo
 tools/test_patch_dex.py          self-tests for the patch logic (no Apple code needed)
 tools/verify_patched_apk.py      post-build verification (androguard)
 tools/locate_root_check.py       dex scanner that finds the su-path checks
-tools/check_new_version.py       compares APKMirror's latest stable release with the inventory
+tools/check_new_version.py       compares the version listed by an Android store with the inventory
 tools/known_versions.json        documented versions, including the 7.0.3 arm64 preview
 tools/test_check_new_version.py  offline version-watcher regression tests
 docs/root-detection-analysis.md  full RE findings, per-version class/method map
@@ -156,13 +156,16 @@ DISCLAIMER.md                    the long-form legal/disclaimer text
 
 Continuous integration runs the patch-logic and offline version-watcher tests
 on every push — see `.github/workflows/ci.yml`. A daily scheduled workflow
-(`.github/workflows/version-watch.yml`) compares APKMirror's latest stable
-release with the highest version in `tools/known_versions.json` and opens an
-issue with the follow-up checklist when a newer version appears.
+(`.github/workflows/version-watch.yml`) checks Xiaomi App Store first, falling
+back to Tencent MyApp if the listing is unavailable or can't be parsed. Both
+stores are linked from [Apple China's Apple Music page](https://www.apple.com.cn/apple-music/).
+It opens a follow-up issue if the reported version is newer than the highest
+version in `tools/known_versions.json`. Store listings may lag other regions or
+channels. This check does not download APKs and does not use APKMirror.
 
-HTTP 403, parsing failures, or an invalid inventory fail the workflow and show
-diagnostics in its run summary; they never count as "up to date" or open a
-release issue. Add a version to the inventory only after verifying its source,
+If neither store returns usable metadata, or the inventory is invalid, the
+workflow fails with diagnostics in its run summary and does not open an issue.
+Add a version to the inventory only after verifying its source,
 signatures, and patch, and document architecture and device-testing limitations.
 The inventory is a detection baseline, not a list of device-tested builds or
 versions supported by the downloader.

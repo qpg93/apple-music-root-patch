@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   check:
-    name: Check APKMirror for new Apple Music releases
+    name: Check Android stores for new Apple Music releases
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,8 +24,10 @@ jobs:
           code=${PIPESTATUS[0]}
           set -e
           version=$(grep -oP '^NEW_VERSION=\K.*' /tmp/check.log || true)
+          source=$(grep -oP '^NEW_VERSION_SOURCE=\K.*' /tmp/check.log || true)
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "source=$source" >> "$GITHUB_OUTPUT"
           {
             echo '## Apple Music version check'
             echo '```text'
@@ -35,7 +37,7 @@ jobs:
           case "$code" in
             0|10) ;;
             *)
-              echo "::error::Version state unknown (exit $code). Check network, anti-bot responses, page layout, and version inventory."
+              echo "::error::Version state unknown (exit $code). See the run summary for store and inventory diagnostics."
               exit 1
               ;;
           esac
@@ -44,8 +46,9 @@ jobs:
         if: steps.check.outputs.code == '10'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          V: ${{ steps.check.outputs.version }}
+          SOURCE: ${{ steps.check.outputs.source }}
         run: |
-          V="${{ steps.check.outputs.version }}"
           count=$(gh issue list --state open --search "in:title \"New Apple Music version detected: $V\"" --json number --jq 'length')
           if [ "$count" -gt 0 ]; then
             echo "an open issue for $V already exists"
@@ -54,9 +57,10 @@ jobs:
           gh issue create \
             --title "New Apple Music version detected: $V" \
             --body "$(cat <<EOF
-          APKMirror lists a newer Apple Music release than the detection baseline in tools/known_versions.json.
+          An Android store lists a newer Apple Music release than the detection baseline in tools/known_versions.json.
 
           - Version: **$V**
+          - Listing: $SOURCE
 
           Follow-up checklist:
 
