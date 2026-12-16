@@ -1,5 +1,8 @@
 # Apple Music Root Patch
 
+[![CI](https://github.com/qpg93/apple-music-root-patch/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/qpg93/apple-music-root-patch/actions/workflows/ci.yml)
+[![版本监控](https://github.com/qpg93/apple-music-root-patch/actions/workflows/version-watch.yml/badge.svg?branch=main)](https://github.com/qpg93/apple-music-root-patch/actions/workflows/version-watch.yml)
+
 [English](README.md) | [日本語](README.ja.md) | [Français](README.fr.md) | **简体中文**
 
 Android 版 Apple Music「**root 检测**」的工程研究记录与构建工具。

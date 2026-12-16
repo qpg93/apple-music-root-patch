@@ -1,5 +1,8 @@
 # Apple Music Root Patch
 
+[![CI](https://github.com/qpg93/apple-music-root-patch/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/qpg93/apple-music-root-patch/actions/workflows/ci.yml)
+[![バージョン監視](https://github.com/qpg93/apple-music-root-patch/actions/workflows/version-watch.yml/badge.svg?branch=main)](https://github.com/qpg93/apple-music-root-patch/actions/workflows/version-watch.yml)
+
 [English](README.md) | **日本語** | [Français](README.fr.md) | [简体中文](README.zh-CN.md)
 
 Android 版 Apple Music の **root 検出を無効化**するための調査記録とビルドツールです。

@@ -1,5 +1,8 @@
 # Apple Music Root Patch
 
+[![CI](https://github.com/qpg93/apple-music-root-patch/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/qpg93/apple-music-root-patch/actions/workflows/ci.yml)
+[![Veille des versions](https://github.com/qpg93/apple-music-root-patch/actions/workflows/version-watch.yml/badge.svg?branch=main)](https://github.com/qpg93/apple-music-root-patch/actions/workflows/version-watch.yml)
+
 [English](README.md) | [日本語](README.ja.md) | **Français** | [简体中文](README.zh-CN.md)
 
 Notes d'ingénierie et outillage de compilation pour désactiver la **détection de
