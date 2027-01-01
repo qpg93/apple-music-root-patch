@@ -4,3 +4,10 @@ __pycache__/
 work/
 *.apk
 *.apkm
+*.xapk
+*.apks
+*.aab
+*.jar
+*.jks
+*.keystore
+*.p12

@@ -1,0 +1,46 @@
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: github.repository == 'qpg93/apple-music-root-patch' && github.event.created
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Publish the annotated tag after main CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          tag=$GITHUB_REF_NAME
+          if gh release view "$tag" --json url; then exit 0; fi
+
+          sha=$(git rev-parse HEAD)
+          [[ $(git cat-file -t "$GITHUB_REF") == tag ]] || fail 'An annotated tag is required.'
+          [[ $(git rev-parse "$GITHUB_REF^{commit}") == "$sha" ]] || fail 'Tag target changed.'
+          [[ $(git rev-parse origin/main) == "$sha" ]] || fail 'Release must target the main tip.'
+          ci=$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$sha&per_page=1" --jq '.workflow_runs[0].conclusion')
+          [[ $ci == success ]] || fail 'No successful main push CI for this commit.'
+
+          if git ls-files -z | grep -ziE '\.(apk|apkm|xapk|apks|aab|ipa|dex|jar|jks|keystore|p12)$' > /dev/null; then
+            fail 'The source archive would contain a binary or signing key.'
+          fi
+          title=$(git tag --list "$tag" --format='%(contents:subject)')
+          notes=$(git tag --list "$tag" --format='%(contents:body)')
+          [[ $title == "$tag — "* && -n $notes ]] || fail 'Missing tag title or release notes.'
+          latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          [[ $latest != "$tag" && $(printf '%s\n' "$latest" "$tag" | sort -V | tail -1) == "$tag" ]] || fail 'Use a newer version.'
+          gh release create "$tag" --verify-tag --target "$sha" --title "$title" --notes "$notes" --latest
