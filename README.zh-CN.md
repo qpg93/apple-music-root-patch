@@ -46,9 +46,9 @@ boolean isDeviceRooted() {
 /system/bin/su   →   /system/b1n/su        ("bin" → "b1n")
 ```
 
-由于替换等长、且 dex 只做二进制补丁（不重新编译 smali），生成的 APK 除这 14 字节
-之外与官方版逐字节一致——再加上 zipalign 与重新签名（split 也必须重新签名，
-所以整体重签本来不可避免）。
+等长替换无需重新编译 smali。脚本会更新被修改的 DEX 文件头中的 SHA-1 和
+Adler-32，再对 APK 做 zipalign 并重新签名。如果旧包未通过 `dexdump -c`，
+请用官方原包重新构建。
 
 最初的 4.8.1 修改版用的是同样的思路，替换为
 `/system/bin/applemusicwizzeyeren`（字符串更长，因此必须重新编译 smali）。
@@ -73,30 +73,28 @@ boolean isDeviceRooted() {
 ### 1. 获取官方安装包
 
 ```bash
-python3 tools/fetch_official.py --version 5.2.1
+python3 tools/fetch_official.py --version 7.1.0
 ```
 
-自动从 APKMirror 下载官方 `.apkm`（处理 Cookie 与 Referer 的下载链路），
-并在保存前用下表的 SHA-256 校验。完整链路说明与手动获取方式见
-[`docs/downloading-official.md`](docs/downloading-official.md)。
+7.1.0 从腾讯应用宝下载单一 APK，表中其他版本从 APKMirror 下载 `.apkm`。
+脚本在保存前会核对下表中的 SHA-256。[手动下载说明](docs/downloading-official.md)。
 
-| 版本 | versionCode | 需要 Android | APKMirror 发布页 | `.apkm` 的 SHA-256 |
+| 版本 | versionCode | 需要 Android | 来源 / 格式 | 原包 SHA-256 |
 |---|---|---|---|---|
 | 5.2.1 | 1545 | 10.0 (API 29) | [release](https://www.apkmirror.com/apk/apple/apple-music/apple-music-5-2-1-release/) | `1d74cea9d0d6a7c77bf4d004197be52e9e14110414255caa3825142fc19b7962` |
 | 6.5.3 | 1599 | 11.0 (API 30) | [release](https://www.apkmirror.com/apk/apple/apple-music/apple-music-6-5-3-release/) | `a0494d1aac72f9d7901683b9da7df0afe46fae56ac5ad4070c7e265567eabd89` |
 | 7.0.0 | 1614 | 11.0 (API 30) | [release](https://www.apkmirror.com/apk/apple/apple-music/apple-music-7-0-0-release/) | `08219d7f9ab143e4ca5858964c630e8b197881eff0e8dff0742cdc7510bf4b1c` |
+| 7.1.0 | 1635 | 11.0 (API 30) | [腾讯应用宝 / APK](https://a.app.qq.com/o/simple.jsp?pkgname=com.apple.android.music) | `2e7dfc5312c2bd95456200e54104f82a435205fe64a30eb2a6f636521a61f8a6` |
 
-*（在下载页请选择 **universal / BUNDLE** 变体。下载后请校验 SHA-256。）*
-
-**最新已记录版本：7.0.3 arm64 测试版。** APKPure 的 XAPK（构建号 1626，需要 Android 11 或更新版本）已完成签名校验和补丁构建，尚未实机测试。[下载来源、校验值和构建步骤](docs/apple-music-7.0.3.md)。
-
-该包仅支持 arm64，不能完全替代 7.0.0 的 universal 包。目标设备上的启动、登录和播放验证完成前，建议保留 7.0.0 作为回退；其他架构仍需使用兼容的 universal 包。
+**[7.1.0 国区版](docs/apple-music-7.1.0.md)** 支持 32 位和 64 位的 ARM、x86，
+已核实原包的 Apple 签名，构建产物也通过了静态校验。它没有声明电视桌面入口，
+安装后可能不显示在首页。尚未实机验证启动、遥控器操作、登录和播放，建议保留
+可用的 7.0.0。[电视安装说明](docs/building-android-tv.md) · [7.0.3 arm64 测试版](docs/apple-music-7.0.3.md)。
 
 ### 2. 执行构建
 
 ```bash
-./tools/build_patched_apk.sh AppleMusic-5.2.1.apkm
-# → AppleMusic-5.2.1-patched.apk
+./tools/build_patched_apk.sh AppleMusic-7.1.0.apk AM-7.1.0-patched.apk
 ```
 
 脚本流程：合并安装包 → 对 dex 中的 `/system/bin/su` 做二进制补丁 → 输出补丁数量 →
@@ -106,7 +104,7 @@ zipalign 并签名。若补丁数量不等于 1，脚本会明确报错退出。
 ### 3. 校验（可选但推荐）
 
 ```bash
-uv run --with androguard python tools/verify_patched_apk.py AppleMusic-5.2.1-patched.apk
+uv run --with androguard python tools/verify_patched_apk.py AM-7.1.0-patched.apk
 ```
 
 检查包名/版本、旧字符串是否已消失、替换后的字符串是否存在，以及是否带有
@@ -114,11 +112,11 @@ v1+v2+v3 签名。
 
 ### 4. 安装
 
-如果设备上已安装签名不同的同包名应用，请先卸载（重新登录时可能需要密码）：
+首次安装或同签名升级可用 `-r`。签名不同（例如已装 Apple 官方版）时不能直接覆盖。
+卸载会清除登录信息和本地下载，请确认后再操作。
 
 ```bash
-adb uninstall com.apple.android.music
-adb install AppleMusic-5.2.1-patched.apk
+adb install -r AM-7.1.0-patched.apk
 ```
 
 也可以把 APK 拷到设备上，用文件管理器安装（请先允许文件管理器的
@@ -127,7 +125,8 @@ adb install AppleMusic-5.2.1-patched.apk
 ## 仓库结构
 
 ```
-tools/fetch_official.py          从 APKMirror 下载官方 .apkm 并校验 SHA-256
+tools/fetch_official.py          下载应用宝 APK 或 APKMirror 安装包，校验 SHA-256
+tools/test_fetch_official.py     下载与校验的离线回归测试
 tools/doctor.sh                  构建前环境检查（java/python/curl/磁盘空间）
 tools/build_patched_apk.sh       合并 → 二进制补丁 → 签名流水线
 tools/patch_dex.py               字符串补丁本体（供上面的脚本调用）
@@ -135,7 +134,7 @@ tools/test_patch_dex.py          补丁逻辑自测（不需要任何 Apple 代�
 tools/verify_patched_apk.py      构建后校验（androguard）
 tools/locate_root_check.py       dex 扫描器，定位 su 路径检查点
 tools/check_new_version.py       将安卓应用商店显示的版本与清单比对
-tools/known_versions.json        已记录版本（含 7.0.3 arm64），不代表均已实机验证
+tools/known_versions.json        已记录版本（含 7.1.0 国区版），不代表均已实机验证
 tools/test_check_new_version.py  版本检测离线回归测试
 docs/root-detection-analysis.md  完整逆向结论、各版本类/方法对应表
 docs/building-android-tv.md      电视侧载指南与故障排查（小米示例）
@@ -143,7 +142,7 @@ docs/downloading-official.md     APKMirror 下载链路与反爬说明
 DISCLAIMER.md                    完整免责声明
 ```
 
-CI 在每次 push 时运行补丁逻辑自测和版本检测离线回归测试（`.github/workflows/ci.yml`）。
+CI 在每次 push 时离线测试补丁、下载和版本检测逻辑（`.github/workflows/ci.yml`）。
 每日定时工作流（`.github/workflows/version-watch.yml`）优先查询小米应用商店，页面无法访问
 或解析时改查腾讯应用宝。这两个渠道都列在 [Apple 中国的 Apple Music 页面](https://www.apple.com.cn/apple-music/)，
 上架时间可能晚于其他地区或渠道。查到的版本高于 `tools/known_versions.json` 中的最高版本时，

@@ -7,11 +7,13 @@ fixtures are flat single-file zips whose classes.dex embeds the test bytes.
 Run:  python3 tools/test_patch_dex.py
 Exit: 0 = all tests passed.
 """
+import hashlib
 import os
 import subprocess
 import sys
 import tempfile
 import zipfile
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PATCH = os.path.join(HERE, "patch_dex.py")
@@ -26,7 +28,11 @@ def run(args):
 
 def make_fixture(tmp, bites, stored_entry=False):
     """Build a minimal APK-like zip whose classes.dex contains `bites` bytes."""
-    dex = b"dex\n035\x00" + b"\x00" * 8 + bites          # plausible dex-ish header
+    dex = bytearray(b"dex\n035\x00" + bytes(104) + bites)
+    dex[32:36] = len(dex).to_bytes(4, 'little')
+    dex[36:40] = (112).to_bytes(4, 'little')
+    dex[12:32] = hashlib.sha1(dex[32:]).digest()
+    dex[8:12] = zlib.adler32(dex[12:]).to_bytes(4, 'little')
     path = os.path.join(tmp, "fixture.apk")
     with zipfile.ZipFile(path, "w") as apk:
         apk.writestr("classes.dex", dex, zipfile.ZIP_DEFLATED)
@@ -51,7 +57,9 @@ if r.returncode == 0:
         dex = z.read("classes.dex")
         check("old gone", OLD.encode() not in dex)
         check("new present once", dex.count(NEW.encode()) == 1)
-        check("header intact", dex[:4] == b"dex\n")
+        check("DEX magic intact", dex[:8] == b"dex\n035\x00")
+        check("DEX SHA-1 refreshed", dex[12:32] == hashlib.sha1(dex[32:]).digest())
+        check("DEX Adler-32 refreshed", int.from_bytes(dex[8:12], 'little') == zlib.adler32(dex[12:]))
         check("non-dex untouched", z.read("resources.arsc") == b"S" * 64)
 
 print("test: STORED entry is preserved as STORED")
@@ -76,6 +84,30 @@ src = make_fixture(tempfile.mkdtemp(), OLD.encode() + b"|" + OLD.encode())
 r = run([OLD, NEW, src, os.path.join(OUTDIR, "out4.apk")])
 check("exit 1", r.returncode == 1)
 check("error message mentions count", "found 2" in r.stderr, r.stderr.strip())
+
+print("test: only the matching DEX is modified")
+src = make_fixture(tempfile.mkdtemp(), b"untouched")
+with zipfile.ZipFile(make_fixture(tempfile.mkdtemp(), OLD.encode())) as other:
+    second = other.read("classes.dex")
+with zipfile.ZipFile(src, "a") as z:
+    first = z.read("classes.dex")
+    z.writestr("classes2.dex", second, zipfile.ZIP_STORED)
+dst = os.path.join(OUTDIR, "multidex.apk")
+r = run([OLD, NEW, src, dst])
+check("exit 0", r.returncode == 0, r.stderr)
+if r.returncode == 0:
+    with zipfile.ZipFile(dst) as z:
+        check("first DEX identical", z.read("classes.dex") == first)
+        check("second DEX body", z.read("classes2.dex")[32:] == second[32:].replace(OLD.encode(), NEW.encode()))
+        check("second DEX still stored", z.getinfo("classes2.dex").compress_type == zipfile.ZIP_STORED)
+
+print("test: truncated DEX header -> no output")
+src = make_fixture(tempfile.mkdtemp(), b"unchanged")
+with zipfile.ZipFile(src, "a") as z:
+    z.writestr("classes2.dex", b"dex\n039\x00" + OLD.encode())
+dst = os.path.join(OUTDIR, "invalid.apk")
+r = run([OLD, NEW, src, dst])
+check("refuse truncated DEX", r.returncode == 1 and not os.path.exists(dst), r.stderr)
 
 print("test: unequal-length replacement -> error")
 src = make_fixture(tempfile.mkdtemp(), OLD.encode())

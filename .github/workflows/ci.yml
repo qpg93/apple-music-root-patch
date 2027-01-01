@@ -10,13 +10,15 @@ jobs:
     name: Patch-tool unit tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
       - name: Self-tests for tools/patch_dex.py (synthetic fixtures)
         run: python3 tools/test_patch_dex.py
 
-      - name: Version watcher regression tests (offline)
-        run: python3 tools/test_check_new_version.py
+      - name: Version watcher and downloader regression tests (offline)
+        run: |
+          python3 tools/test_check_new_version.py
+          python3 tools/test_fetch_official.py
 
       - name: Shell syntax checks
         run: |

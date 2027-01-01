@@ -14,7 +14,7 @@ jobs:
     name: Check Android stores for new Apple Music releases
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
       - name: Look for a newer version
         id: check

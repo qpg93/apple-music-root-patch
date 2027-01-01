@@ -49,11 +49,10 @@ dex par un chemin inexistant de **même longueur** :
 /system/bin/su   →   /system/b1n/su        ("bin" → "b1n")
 ```
 
-Comme le remplacement a la même longueur et que le dex est uniquement patché au
-niveau binaire (sans recompilation smali), l'APK obtenu est identique octet pour
-octet à l'officiel, à l'exception de ces 14 octets — plus le zipalign et la
-re-signature (les APK split doivent aussi être re-signés, une re-signature
-complète est donc inévitable de toute façon).
+Aucune recompilation smali n'est nécessaire. Le script actualise les champs
+SHA-1 et Adler-32 de l'en-tête du DEX modifié, puis aligne et signe l'APK.
+Si `dexdump -c` signale une erreur sur une ancienne compilation, relancez
+la compilation à partir du paquet officiel.
 
 Le mod 4.8.1 d'origine utilisait la même idée avec la chaîne
 `/system/bin/applemusicwizzeyeren` (ce qui nécessitait une recompilation smali,
@@ -78,31 +77,34 @@ avec un abonnement Apple Music actif pour utiliser l'application.
 Le script de compilation télécharge automatiquement les deux JAR s'ils manquent.
 Lancez `./tools/doctor.sh` d'abord si vous n'êtes pas sûr de votre environnement.
 
-### 1. Obtenir le bundle officiel
+### 1. Obtenir le paquet officiel
 
 ```bash
-python3 tools/fetch_official.py --version 5.2.1
+python3 tools/fetch_official.py --version 7.1.0
 ```
 
-Télécharge automatiquement le `.apkm` officiel depuis APKMirror (chaîne de
-téléchargement gérant les cookies et le Referer) et vérifie le SHA-256 du tableau
-ci-dessous avant l'enregistrement. Description complète de la chaîne et méthode
-manuelle : [`docs/downloading-official.md`](docs/downloading-official.md).
+Le script télécharge l'APK autonome 7.1.0 depuis Tencent MyApp (Chine) ou les
+bundles des autres versions depuis APKMirror. Il vérifie le SHA-256 avant
+l'enregistrement. Voir le [guide de téléchargement](docs/downloading-official.md).
 
-| Version | versionCode | Android requis | Page de release APKMirror | SHA-256 du `.apkm` |
+| Version | versionCode | Android requis | Source / format | SHA-256 du fichier source |
 |---|---|---|---|---|
 | 5.2.1 | 1545 | 10.0 (API 29) | [release](https://www.apkmirror.com/apk/apple/apple-music/apple-music-5-2-1-release/) | `1d74cea9d0d6a7c77bf4d004197be52e9e14110414255caa3825142fc19b7962` |
 | 6.5.3 | 1599 | 11.0 (API 30) | [release](https://www.apkmirror.com/apk/apple/apple-music/apple-music-6-5-3-release/) | `a0494d1aac72f9d7901683b9da7df0afe46fae56ac5ad4070c7e265567eabd89` |
 | 7.0.0 | 1614 | 11.0 (API 30) | [release](https://www.apkmirror.com/apk/apple/apple-music/apple-music-7-0-0-release/) | `08219d7f9ab143e4ca5858964c630e8b197881eff0e8dff0742cdc7510bf4b1c` |
+| 7.1.0 | 1635 | 11.0 (API 30) | [Tencent MyApp / APK](https://a.app.qq.com/o/simple.jsp?pkgname=com.apple.android.music) | `2e7dfc5312c2bd95456200e54104f82a435205fe64a30eb2a6f636521a61f8a6` |
 
-*(Sur la page de téléchargement, choisissez la variante **universal / BUNDLE**.
-Vérifiez le SHA-256 après le téléchargement.)*
+**[7.1.0 Chine](docs/apple-music-7.1.0.md)** inclut les bibliothèques ARM et
+x86 en 32 et 64 bits. La signature Apple du fichier source et les contrôles
+statiques du résultat ont été vérifiés. L'application n'a pas d'entrée Leanback
+pour l'écran d'accueil des TV. Conservez une version 7.0.0 fonctionnelle tant
+que le lancement, la connexion et la lecture n'ont pas été testés sur votre
+appareil. La [préversion 7.0.3](docs/apple-music-7.0.3.md) est limitée à arm64.
 
 ### 2. Lancer la compilation
 
 ```bash
-./tools/build_patched_apk.sh AppleMusic-5.2.1.apkm
-# → AppleMusic-5.2.1-patched.apk
+./tools/build_patched_apk.sh AppleMusic-7.1.0.apk AM-7.1.0-patched.apk
 ```
 
 Le script : fusionne le bundle → patche binairement chaque `/system/bin/su` dans
@@ -113,7 +115,7 @@ un APK unique, la fusion est ignorée automatiquement.
 ### 3. Vérifier (facultatif mais recommandé)
 
 ```bash
-uv run --with androguard python tools/verify_patched_apk.py AppleMusic-5.2.1-patched.apk
+uv run --with androguard python tools/verify_patched_apk.py AM-7.1.0-patched.apk
 ```
 
 Vérifie le paquet/les versions, l'absence de l'ancienne chaîne et la présence du
@@ -121,12 +123,12 @@ remplacement, ainsi que la signature v1+v2+v3.
 
 ### 4. Installer
 
-Si une copie de l'application est déjà installée avec une autre signature,
-désinstallez-la d'abord (un mot de passe peut être demandé à la reconnexion) :
+Utilisez `-r` pour une première installation ou une mise à jour avec la même
+signature. Une signature différente empêche la mise à jour. La désinstallation
+efface les données locales, y compris les téléchargements.
 
 ```bash
-adb uninstall com.apple.android.music
-adb install AppleMusic-5.2.1-patched.apk
+adb install -r AM-7.1.0-patched.apk
 ```
 
 Ou copiez l'APK sur l'appareil et installez-le depuis un gestionnaire de fichiers
@@ -135,7 +137,8 @@ Ou copiez l'APK sur l'appareil et installez-le depuis un gestionnaire de fichier
 ## Structure du dépôt
 
 ```
-tools/fetch_official.py          télécharge le .apkm officiel depuis APKMirror + vérif SHA-256
+tools/fetch_official.py          téléchargement Tencent MyApp ou APKMirror + vérification SHA-256
+tools/test_fetch_official.py     tests hors ligne du téléchargement
 tools/doctor.sh                  vérification de l'environnement avant compilation
 tools/build_patched_apk.sh       pipeline fusion → patch binaire → signature
 tools/patch_dex.py               le patch de chaîne lui-même (utilisé par le script ci-dessus)

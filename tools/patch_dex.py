@@ -8,13 +8,30 @@ Behaviour:
   * old/new must have the same UTF-8 byte length (dex constant-pool-safe)
   * exactly ONE occurrence must be present across all dex entries; anything
     else is an error (silent mass-swap is never attempted)
+  * refresh the modified DEX's SHA-1 and Adler-32 header fields before signing
   * entries that were ZIP-STORED stay ZIP-STORED; the rest are re-deflated
   * non-dex entries are copied byte-for-byte
 
 Exit codes: 0 = patched, 2 = usage, 1 = invariant violated.
 """
+import hashlib
 import sys
 import zipfile
+import zlib
+
+
+def refresh_header(dex):
+    # Standalone standard DEX only. 041 containers can have multiple headers.
+    versions = (b'035\0', b'037\0', b'038\0', b'039\0', b'040\0')
+    if (len(dex) < 112 or dex[:4] != b'dex\n' or dex[4:8] not in versions
+            or int.from_bytes(dex[32:36], 'little') != len(dex)
+            or int.from_bytes(dex[36:40], 'little') != 112):
+        raise ValueError('unsupported or truncated DEX')
+    data = bytearray(dex)
+    data[12:32] = hashlib.sha1(data[32:]).digest()
+    # The checksum also covers the newly computed SHA-1 field.
+    data[8:12] = zlib.adler32(data[12:]).to_bytes(4, 'little')
+    return data
 
 
 def patch_apk(src, dst, old, new):
@@ -22,31 +39,26 @@ def patch_apk(src, dst, old, new):
         raise ValueError(f"old ({old!r}) and new ({new!r}) must be equal UTF-8 byte length")
     old_b, new_b = old.encode(), new.encode()
 
-    zin = zipfile.ZipFile(src)
-    patched = {}
-    for name in zin.namelist():
-        data = zin.read(name)
-        if name.endswith(".dex"):
-            n = data.count(old_b)
-            if n:
-                patched[name] = n
-                data = data.replace(old_b, new_b)
-    total = sum(patched.values())
-    if total != 1:
-        raise ValueError(
-            f"invariant violated: expected exactly 1 '{old}' occurrence in dexes, found {total}: {patched}"
-        )
-
-    with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zout:
-        for name in zin.namelist():
-            info = zin.getinfo(name)
-            data = zin.read(name)
-            if name.endswith(".dex"):
-                data = data.replace(old_b, new_b)
-            keep = zipfile.ZIP_STORED if info.compress_type == zipfile.ZIP_STORED else zipfile.ZIP_DEFLATED
-            zout.writestr(info, data, keep)
-    zin.close()
-    return patched
+    with zipfile.ZipFile(src) as zin:
+        hits = {}
+        for info in zin.infolist():
+            if info.filename.endswith(".dex"):
+                count = zin.read(info).count(old_b)
+                if count:
+                    hits[info] = count
+        total = sum(hits.values())
+        if total != 1:
+            raise ValueError(
+                f"invariant violated: expected exactly 1 '{old}' occurrence in dexes, found {total}: {hits}"
+            )
+        target = next(iter(hits))
+        updated = refresh_header(zin.read(target).replace(old_b, new_b))
+        with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zout:
+            for info in zin.infolist():
+                data = updated if info is target else zin.read(info)
+                keep = zipfile.ZIP_STORED if info.compress_type == zipfile.ZIP_STORED else zipfile.ZIP_DEFLATED
+                zout.writestr(info, data, keep)
+    return {target.filename: 1}
 
 
 def main():

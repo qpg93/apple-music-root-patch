@@ -45,8 +45,9 @@ no jurisdiction or court is bound by it.
   and downloads require a normal Apple Music session and subscription.
 - **No subscription bypass.** No code path grants access to content without an
   entitlement the user already has.
-- **No other code path is altered.** Every shipping byte except the string
-  `/system/bin/su` → `/system/b1n/su` is untouched before re-signing.
+- **No other code path is altered.** The DEX edit replaces the string
+  `/system/bin/su` → `/system/b1n/su` and updates that file's header checksums.
+  Merging splits, alignment and signing also change the APK container.
 
 ## 5. What the user is responsible for
 

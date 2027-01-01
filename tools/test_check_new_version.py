@@ -42,8 +42,9 @@ class ReleaseTests(unittest.TestCase):
             watcher.xiaomi_version(xiaomi_page('7.0.3') + xiaomi_page('8.0.0'))
 
     def test_inventory(self):
-        self.assertIn((7, 0, 3), watcher.known_versions(
-            watcher.VERSIONS.read_text(encoding='utf-8')))
+        versions = watcher.known_versions(watcher.VERSIONS.read_text(encoding='utf-8'))
+        self.assertIn((7, 0, 3), versions)
+        self.assertIn((7, 1, 0), versions)
 
     def test_invalid_inventory(self):
         for text in ('{}', 'bad json', '{"versions": []}',
@@ -114,7 +115,7 @@ class MainTests(unittest.TestCase):
                 sys.executable, '-c',
                 f'import sys; sys.path.insert(0, {str(watcher.VERSIONS.parent)!r}); '
                 'import check_new_version as w; '
-                f'w.fetch = lambda _: {xiaomi_page("7.0.3")!r}; '
+                f'w.fetch = lambda _: {xiaomi_page("7.1.0")!r}; '
                 'sys.exit(w.main())',
             ], cwd=tmp, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

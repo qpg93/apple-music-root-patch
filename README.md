@@ -43,17 +43,16 @@ devices is the `new File("/system/bin/su").exists()` test.
 
 ### The patch
 
-Replace the 14-byte string `/system/bin/su` in the dex constant pool with an
+Replace the 14-byte string `/system/bin/su` in the dex constant pool with a
 non-existent path of the **same length**:
 
 ```
 /system/bin/su   →   /system/b1n/su        ("bin" → "b1n")
 ```
 
-Because the replacement is the same length and the dex is only binary-patched
-(no smali recompilation), the resulting APK is byte-for-byte identical to the
-official one except those 14 bytes — plus zipalign and re-signing (the split
-APKs must also be re-signed, so a full re-sign is unavoidable anyway).
+No smali recompilation is needed. The tool refreshes the modified DEX header's
+SHA-1 and Adler-32 fields, then the build aligns and re-signs the APK. If an
+older build fails `dexdump -c`, rebuild it from the original package.
 
 The original 4.8.1 mod used the same idea with the string
 `/system/bin/applemusicwizzeyeren` (which required smali recompilation, since
@@ -77,49 +76,42 @@ subscription to use the app.
 The build script downloads both JARs automatically if they are missing.
 Run `./tools/doctor.sh` first if unsure whether your environment is ready.
 
-### 1. Get the official bundle
+### 1. Get the official package
 
 ```bash
-python3 tools/fetch_official.py --version 5.2.1
+python3 tools/fetch_official.py --version 7.1.0
 ```
 
-Downloads the official `.apkm` from APKMirror automatically (cookie- and
-referer-aware download chain) and verifies the SHA-256 from the table below
-before saving. Full chain description and a manual fallback:
-[`docs/downloading-official.md`](docs/downloading-official.md).
+7.1.0 is a standalone APK from Tencent MyApp (China). The other entries are
+APKMirror bundles. The downloader checks the SHA-256 below before saving.
+See the [download guide](docs/downloading-official.md) for manual options.
 
-| Version | versionCode | Requires Android | APKMirror release page | SHA-256 of `.apkm` |
+| Version | versionCode | Requires Android | Source / format | Input SHA-256 |
 |---|---|---|---|---|
 | 5.2.1 | 1545 | 10.0 (API 29) | [release](https://www.apkmirror.com/apk/apple/apple-music/apple-music-5-2-1-release/) | `1d74cea9d0d6a7c77bf4d004197be52e9e14110414255caa3825142fc19b7962` |
 | 6.5.3 | 1599 | 11.0 (API 30) | [release](https://www.apkmirror.com/apk/apple/apple-music/apple-music-6-5-3-release/) | `a0494d1aac72f9d7901683b9da7df0afe46fae56ac5ad4070c7e265567eabd89` |
 | 7.0.0 | 1614 | 11.0 (API 30) | [release](https://www.apkmirror.com/apk/apple/apple-music/apple-music-7-0-0-release/) | `08219d7f9ab143e4ca5858964c630e8b197881eff0e8dff0742cdc7510bf4b1c` |
+| 7.1.0 | 1635 | 11.0 (API 30) | [Tencent MyApp / APK](https://a.app.qq.com/o/simple.jsp?pkgname=com.apple.android.music) | `2e7dfc5312c2bd95456200e54104f82a435205fe64a30eb2a6f636521a61f8a6` |
 
-*(On the download page pick the **universal / BUNDLE** variant. Verify the
-SHA-256 after downloading.)*
-
-**Latest documented build: 7.0.3 arm64 preview.** A signed APKPure XAPK
-(build 1626, Android 11+) passes static checks after patching, but has not
-been tested on a device. See the [source, checksum, and build steps](docs/apple-music-7.0.3.md).
-
-This arm64-only build does not fully replace the 7.0.0 universal bundle.
-Keep 7.0.0 as a fallback until launch, sign-in, and playback have been tested
-on the target device; other architectures still need a compatible universal build.
+**[7.1.0 China](docs/apple-music-7.1.0.md)** includes 32/64-bit ARM and x86.
+The input's Apple signature and the output's static checks passed. This is not
+a TV build: it has no Leanback launcher entry. Keep a working 7.0.0 as a fallback
+until launch, sign-in and playback have been tested on your device. The earlier
+[7.0.3 preview](docs/apple-music-7.0.3.md) is arm64 only.
 
 ### 2. Run the build
 
 ```bash
-./tools/build_patched_apk.sh AppleMusic-5.2.1.apkm
-# → AppleMusic-5.2.1-patched.apk
+./tools/build_patched_apk.sh AppleMusic-7.1.0.apk AM-7.1.0-patched.apk
 ```
 
-The script: merges the bundle → binary-patches every `/system/bin/su` in the
-dexes → reports patch count → zipaligns and signs the result. It fails loudly
-if the patch count is not exactly 1.
+The script skips merging for standalone APKs, requires exactly one path
+replacement across all DEX files, then aligns and signs the result.
 
 ### 3. Verify (optional but recommended)
 
 ```bash
-uv run --with androguard python tools/verify_patched_apk.py AppleMusic-5.2.1-patched.apk
+uv run --with androguard python tools/verify_patched_apk.py AM-7.1.0-patched.apk
 ```
 
 Checks package/versions, that the old string is gone and the replacement
@@ -127,12 +119,11 @@ present, and that the APK is v1+v2+v3 signed.
 
 ### 4. Install
 
-If a copy of the app already exists on the device with a different signature,
-uninstall it first (passwords may be asked for at re-login):
+For fresh installs and same-key upgrades, use `-r`. A different signer prevents
+in-place updates. Uninstalling first erases app data, including downloads.
 
 ```bash
-adb uninstall com.apple.android.music
-adb install AppleMusic-5.2.1-patched.apk
+adb install -r AM-7.1.0-patched.apk
 ```
 
 Or copy the APK to the device and install it from a file manager (enable
@@ -141,7 +132,8 @@ Or copy the APK to the device and install it from a file manager (enable
 ## Repository layout
 
 ```
-tools/fetch_official.py          download the official .apkm from APKMirror + sha256 check
+tools/fetch_official.py          download a Tencent APK or APKMirror bundle + SHA-256 check
+tools/test_fetch_official.py     offline download and digest regression tests
 tools/doctor.sh                  pre-flight environment check (java/python/curl/disk)
 tools/build_patched_apk.sh       merge → binary-patch → sign pipeline (.apkm or flat .apk)
 tools/patch_dex.py               the string patch itself (used by the script above)
@@ -149,7 +141,7 @@ tools/test_patch_dex.py          self-tests for the patch logic (no Apple code n
 tools/verify_patched_apk.py      post-build verification (androguard)
 tools/locate_root_check.py       dex scanner that finds the su-path checks
 tools/check_new_version.py       compares the version listed by an Android store with the inventory
-tools/known_versions.json        documented versions, including the 7.0.3 arm64 preview
+tools/known_versions.json        documented versions, including 7.1.0 (China)
 tools/test_check_new_version.py  offline version-watcher regression tests
 docs/root-detection-analysis.md  full RE findings, per-version class/method map
 docs/building-android-tv.md      TV sideload guide + troubleshooting (Xiaomi example)
@@ -157,7 +149,7 @@ docs/downloading-official.md     APKMirror download chain, anti-bot quirks
 DISCLAIMER.md                    the long-form legal/disclaimer text
 ```
 
-Continuous integration runs the patch-logic and offline version-watcher tests
+Continuous integration runs offline patch, downloader and version-watcher tests
 on every push — see `.github/workflows/ci.yml`. A daily scheduled workflow
 (`.github/workflows/version-watch.yml`) checks Xiaomi App Store first, falling
 back to Tencent MyApp if the listing is unavailable or can't be parsed. Both

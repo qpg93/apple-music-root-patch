@@ -13,10 +13,11 @@ patch in `tools/build_patched_apk.sh` is sufficient.
 | 6.5.3 | 1599 | 30 / 35 | `AppleMusicApplication->g()` | classes2.dex | `LXe/h;` |
 | 7.0.0 | 1614 | 30 / 36 | `AppleMusicApplication->i()` | classes2.dex | `Lwg/h;` |
 | 7.0.3 (arm64 preview) | 1626 | 30 / 36 | `AppleMusicApplication->h()` | classes2.dex | `Lvg/h;` |
+| 7.1.0 (Tencent MyApp) | 1635 | 30 / 36 | `AppleMusicApplication->e()` | classes2.dex | `Lwt3;` |
 
-The entry-point logic is identical across these versions. For 7.0.3, see the
-[build and verification notes](apple-music-7.0.3.md); runtime behavior has not
-been tested.
+The entry-point logic is identical across these versions. The
+[7.0.3 arm64](apple-music-7.0.3.md) and [7.1.0 China](apple-music-7.1.0.md)
+builds have been checked statically, not tested on a device.
 
 ## The check chain
 
@@ -86,7 +87,8 @@ link. On stock devices that were **falsely** tripping the check (observed on
 Xiaomi TVs), the only failing check was this one — so a single replacement
 makes the app run. As a bonus, replacing with a *non-existent* path rather than
 nopping the `exists()` call keeps the control flow (registers, branch targets)
-entirely intact — the dex is only 14 bytes different before re-packaging.
+entirely intact. The build also refreshes the modified DEX header's SHA-1 and
+Adler-32 fields. APK signing alone does not update those fields.
 
 ## The 4.8.1 reference mod
 

@@ -79,4 +79,4 @@ java -jar "$TOOLS_DIR/uber-apk-signer.jar" --apks "work/${BASE}-patched.apk" \
 mv "work/${BASE}-patched.apk" "$OUT"
 
 echo "[OK]  ${OUT}  ($(du -h "$OUT" | cut -f1))"
-echo "      Install:  adb uninstall com.apple.android.music && adb install ${OUT}"
+printf '      Install (new or same signer): adb install -r %q\n' "$OUT"
